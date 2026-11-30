@@ -9,8 +9,8 @@
 })(typeof self !== "undefined" ? self : this, function (exports) {
     "use strict";
 
-    // In-memory cache for public keys and fetched attestations
-    var registryPublicKeyCache = null;
+    // In-memory cache of registry public keys, keyed by registry URL
+    var registryPublicKeyCache = {};
 
     /**
      * RFC 8785 JSON Canonicalization Scheme (JCS)
@@ -219,14 +219,14 @@
                 }
 
                 // 3. Resolve public key (check cache first)
-                if (registryPublicKeyCache) {
-                    return Promise.resolve(registryPublicKeyCache);
+                if (registryPublicKeyCache[registryUrl]) {
+                    return Promise.resolve(registryPublicKeyCache[registryUrl]);
                 }
 
                 return fetchHttpText(pubKeyUrl).then(function (pubKeyRaw) {
                     var pubKeyData = JSON.parse(pubKeyRaw);
                     rawPubKeyPem = pubKeyData.publicKeyPem || pubKeyData.public_key;
-                    registryPublicKeyCache = rawPubKeyPem;
+                    registryPublicKeyCache[registryUrl] = rawPubKeyPem;
                     return rawPubKeyPem;
                 });
             })
@@ -299,18 +299,18 @@
             });
     }
 
-    function setRegistryPublicKey(pubKey) {
-        if (pubKey) {
-            registryPublicKeyCache = pubKey;
+    function setRegistryPublicKey(pubKey, registryUrl) {
+        if (pubKey && registryUrl) {
+            registryPublicKeyCache[registryUrl] = pubKey;
         }
     }
 
-    function getRegistryPublicKey() {
-        return registryPublicKeyCache;
+    function getRegistryPublicKey(registryUrl) {
+        return registryPublicKeyCache[registryUrl] || null;
     }
 
     function verifyAttestationOffline(attestationDoc, pubKey) {
-        var key = pubKey || registryPublicKeyCache;
+        var key = pubKey;
         if (!attestationDoc || !attestationDoc.signature || !key) {
             return Promise.resolve({
                 isValid: false,

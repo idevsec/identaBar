@@ -365,3 +365,45 @@ test("Lifecycle validation: multi-agent layout, key backup restoration, rotation
     }
 });
 
+
+test("Registry public key cache is per registry URL (switching registries does not reuse the old key)", async () => {
+    function startRegistry(pair) {
+        const pubPem = pair.publicKey.export({ type: "spki", format: "pem" }).toString();
+        const server = http.createServer((req, res) => {
+            if (req.url === "/public-key") {
+                res.writeHead(200, { "Content-Type": "application/json" });
+                res.end(JSON.stringify({ publicKeyPem: pubPem }));
+                return;
+            }
+            const doc = {
+                agent_id: "creduent://test.local/agents/bot",
+                level: "verified",
+                expires_at: new Date(Date.now() + 86400_000).toISOString(),
+            };
+            doc.signature = crypto.sign(null, Buffer.from(verification.canonicalize(doc)), pair.privateKey).toString("base64");
+            res.writeHead(200, { "Content-Type": "application/json" });
+            res.end(JSON.stringify(doc));
+        });
+        return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
+    }
+
+    const pairA = crypto.generateKeyPairSync("ed25519");
+    const pairB = crypto.generateKeyPairSync("ed25519");
+    const serverA = await startRegistry(pairA);
+    const serverB = await startRegistry(pairB);
+    const urlA = `http://127.0.0.1:${serverA.address().port}`;
+    const urlB = `http://127.0.0.1:${serverB.address().port}`;
+
+    try {
+        const resA = await verification.fetchAndVerifyRegistryAttestation("creduent://test.local/agents/bot", urlA);
+        assert.equal(resA.status, "verified");
+
+        const resB = await verification.fetchAndVerifyRegistryAttestation("creduent://test.local/agents/bot", urlB);
+        assert.equal(resB.status, "verified", resB.message);
+
+        assert.notEqual(verification.getRegistryPublicKey(urlA), verification.getRegistryPublicKey(urlB));
+    } finally {
+        serverA.close();
+        serverB.close();
+    }
+});
