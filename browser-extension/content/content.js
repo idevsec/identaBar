@@ -14,6 +14,13 @@ const INJECTION_PATTERNS = [
 const BIDI_OR_ZW_RE = /[\u202A-\u202E\u2066-\u2069]|[\u200B-\u200F\u2060-\u2064]{3,}/;
 const STRIP_INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069]/g;
 
+// Removes hidden payload characters from copied/pasted text: Unicode Tags, Bidi embeddings/overrides/isolates,
+// ZWSP and word joiners, and any run of 3+ zero-width characters. A lone ZWJ/ZWNJ/LRM/RLM is kept, because
+// emoji sequences, Persian/Indic scripts and mixed-direction text use them legitimately.
+function stripInvisible(text) {
+    return text.replace(/[\u200B-\u200F\u2060-\u2064]{3,}|[\u{E0000}-\u{E007F}\u200B\u202A-\u202E\u2060-\u2069]/gu, "");
+}
+
 function decodeUnicodeTags(text) {
     if (!text) return "";
     let decoded = "";
@@ -359,7 +366,7 @@ document.addEventListener("copy", (e) => {
         if (unicodeFinding || patternMatch) {
             let autoStripped = false;
             if (autoStripCopy && e.clipboardData) {
-                const cleaned = text.replace(/[\u{E0000}-\u{E007F}\u200B-\u200F\u202A-\u202E\u2060-\u2069]/gu, "");
+                const cleaned = stripInvisible(text);
                 if (cleaned !== text) {
                     e.preventDefault();
                     e.clipboardData.setData("text/plain", cleaned);
@@ -387,7 +394,7 @@ if (AI_CHAT_HOSTS.includes(window.location.hostname.replace(/^www\./, "").toLowe
             if (!text || text.length < 6) return;
             const unicodeFinding = inspectTextPayload(text);
             if (unicodeFinding) {
-                const cleaned = text.replace(/[\u{E0000}-\u{E007F}\u200B-\u200F\u202A-\u202E\u2060-\u2069]/gu, "");
+                const cleaned = stripInvisible(text);
                 if (cleaned !== text) {
                     e.preventDefault();
                     document.execCommand("insertText", false, cleaned);
@@ -436,11 +443,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         return false;
     }
     if (request.action === "getCleanText") {
-        const sel = window.getSelection();
-        const raw = (sel && sel.toString().trim()) || (document.body ? document.body.innerText : "");
-        const unicodeCount = (raw.match(/[\u{E0000}-\u{E007F}\u200B-\u200F\u202A-\u202E\u2060-\u2069]/gu) || []).length;
-        const cleaned = raw.replace(/[\u{E0000}-\u{E007F}\u200B-\u200F\u202A-\u202E\u2060-\u2069]/gu, "").slice(0, 12000);
-        sendResponse({ text: cleaned, strippedCount: unicodeCount });
+        sendResponse(getCleanPageText());
         return false;
     }
     if (request.action === "injectDemoTrap") {
@@ -483,9 +486,8 @@ let hudTrapsHighlighted = false;
 function getCleanPageText() {
     const sel = window.getSelection();
     const raw = (sel && sel.toString().trim()) || (document.body ? document.body.innerText : "");
-    const unicodeCount = (raw.match(/[\u{E0000}-\u{E007F}\u200B-\u200F\u202A-\u202E\u2060-\u2069]/gu) || []).length;
-    const cleaned = raw.replace(/[\u{E0000}-\u{E007F}\u200B-\u200F\u202A-\u202E\u2060-\u2069]/gu, "").slice(0, 12000);
-    return { text: cleaned, strippedCount: unicodeCount };
+    const cleaned = stripInvisible(raw);
+    return { text: cleaned.slice(0, 12000), strippedCount: [...raw].length - [...cleaned].length };
 }
 
 function renderFloatingHud(data) {
