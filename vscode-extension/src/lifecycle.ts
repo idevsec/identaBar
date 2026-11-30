@@ -38,6 +38,23 @@ export function findWorkspaceManifests(rootPath: string): string[] {
     return candidates.filter((p, idx) => candidates.indexOf(p) === idx && fs.existsSync(p));
 }
 
+export function findWorkspacePrivateKeys(rootPath: string): string[] {
+    const candidates = [path.join(rootPath, ".creduent", "private.pem"), path.join(rootPath, "private.pem")];
+
+    const agentsDir = path.join(rootPath, ".creduent", "agents");
+    if (fs.existsSync(agentsDir)) {
+        try {
+            for (const entry of fs.readdirSync(agentsDir, { withFileTypes: true })) {
+                if (entry.isDirectory()) {
+                    candidates.push(path.join(agentsDir, entry.name, "private.pem"));
+                }
+            }
+        } catch (e) {}
+    }
+
+    return candidates.filter((p) => fs.existsSync(p));
+}
+
 export async function checkDomainTxtMatches(domain: string, agentId: string): Promise<boolean> {
     if (!domain || domain === "N/A") return false;
     try {
