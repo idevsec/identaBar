@@ -459,6 +459,19 @@
           <div id="crypto-check" style="font-weight: 500; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--success);">✓ Cryptographically Valid</div>
         </div>
       </div>
+
+      <!-- v2.0.0 Surfaces & X-Ray card -->
+      <div class="card">
+        <span class="card-title">Surfaces &amp; Security X-Ray</span>
+        <div class="detail-row">
+          <span class="detail-label">Detected Surfaces</span>
+          <div id="devtools-surfaces" class="detail-value" style="display: flex; flex-wrap: wrap; gap: 4px;">None</div>
+        </div>
+        <div class="detail-row">
+          <span class="detail-label">Prompt-Injection Traps</span>
+          <div id="devtools-traps" class="detail-value monospace">0 detected</div>
+        </div>
+      </div>
     </div>
 
     <!-- Right column playground -->
@@ -515,6 +528,7 @@
     </svg>
     <h2>No Creduent Identity Resolved</h2>
     <p style="margin-top: 6px; font-size: 13px; max-width: 320px;">The active website tab does not present any registered agent attestation in its meta tags, directory roots, or registry query logs.</p>
+    <p id="no-agent-scan-summary" style="margin-top: 10px; font-size: 12px; font-family: 'JetBrains Mono', monospace; color: var(--ink-mute);"></p>
   </div>
 
   <!-- Branding Footer -->

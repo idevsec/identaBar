@@ -1,31 +1,18 @@
-<svg width="100%" viewBox="145 120 400 400" role="img" xmlns="http://www.w3.org/2000/svg">
-  <title>IdentaBar VS Code Activity Icon</title>
-  
-  <!-- Outer Shield Outline -->
-  <path d="M345,148 L473,196 L473,342 Q473,432 345,492 Q217,432 217,342 L217,196 Z" fill="none" stroke="currentColor" stroke-width="20" stroke-linejoin="round" />
-
-  <!-- Inner Shield Detail -->
-  <path d="M345,172 L453,212 L453,340 Q453,418 345,470 Q237,418 237,340 L237,212 Z" fill="none" stroke="currentColor" stroke-width="8" stroke-linejoin="round" opacity="0.5" />
-
-  <!-- Target Side Beams -->
-  <line x1="237" y1="296" x2="301" y2="296" stroke="currentColor" stroke-width="12" stroke-linecap="round" opacity="0.6" />
-  <line x1="389" y1="296" x2="453" y2="296" stroke="currentColor" stroke-width="12" stroke-linecap="round" opacity="0.6" />
-
-  <!-- Key Loop -->
-  <circle cx="345" cy="268" r="44" fill="none" stroke="currentColor" stroke-width="20" />
-  <circle cx="345" cy="268" r="28" fill="none" stroke="currentColor" stroke-width="8" opacity="0.5" />
-  
-  
-  
-  <!-- Key Teeth -->
-  <polyline points="345,365 372,365 372,381" fill="none" stroke="currentColor" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" />
-  <polyline points="345,395 364,395 364,411" fill="none" stroke="currentColor" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" />
-
-  <!-- Attestation Anchors (Trust Nodes) -->
-  <circle cx="345" cy="148" r="15" fill="currentColor" />
-  <circle cx="473" cy="196" r="12" fill="currentColor" />
-  <circle cx="217" cy="196" r="12" fill="currentColor" />
-  <circle cx="473" cy="342" r="12" fill="currentColor" />
-  <circle cx="217" cy="342" r="12" fill="currentColor" />
-  <circle cx="345" cy="492" r="15" fill="currentColor" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="bgA" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#14182B"/>
+      <stop offset="100%" stop-color="#090B14"/>
+    </linearGradient>
+    <linearGradient id="barA" x1="24" y1="64" x2="104" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6366F1"/>
+      <stop offset="50%" stop-color="#533AFD"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bgA)"/>
+  <rect x="5" y="5" width="118" height="118" rx="27" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="2"/>
+  <rect x="54" y="48" width="20" height="52" rx="10" fill="#FFFFFF"/>
+  <circle cx="64" cy="31" r="10" fill="#22C55E"/>
+  <rect x="24" y="58" width="80" height="14" rx="7" fill="url(#barA)" fill-opacity="0.94"/>
 </svg>

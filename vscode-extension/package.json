@@ -2,7 +2,7 @@
     "name": "identabar",
     "displayName": "IdentaBar Client for VS Code",
     "description": "Cryptographic AI Agent identity verifier and attestation gatekeeper using the Creduent protocol.",
-    "version": "1.2.0",
+    "version": "2.0.0",
     "publisher": "IDevSec",
     "license": "Apache-2.0",
     "icon": "resources/icon.png",
@@ -57,6 +57,21 @@
                 "command": "identabar.openDocs",
                 "title": "Read Creduent Documentation",
                 "icon": "$(book)",
+                "category": "IdentaBar"
+            },
+            {
+                "command": "identabar.claimAgent",
+                "title": "IdentaBar: Claim Existing Agent",
+                "category": "IdentaBar"
+            },
+            {
+                "command": "identabar.importIdentity",
+                "title": "IdentaBar: Import Agent Identity",
+                "category": "IdentaBar"
+            },
+            {
+                "command": "identabar.rotateAgentKey",
+                "title": "IdentaBar: Rotate Key & Renew Attestation",
                 "category": "IdentaBar"
             }
         ],

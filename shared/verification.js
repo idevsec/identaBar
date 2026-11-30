@@ -299,10 +299,67 @@
             });
     }
 
+    function setRegistryPublicKey(pubKey) {
+        if (pubKey) {
+            registryPublicKeyCache = pubKey;
+        }
+    }
+
+    function getRegistryPublicKey() {
+        return registryPublicKeyCache;
+    }
+
+    function verifyAttestationOffline(attestationDoc, pubKey) {
+        var key = pubKey || registryPublicKeyCache;
+        if (!attestationDoc || !attestationDoc.signature || !key) {
+            return Promise.resolve({
+                isValid: false,
+                status: "unverified",
+                offline: true,
+                message: "Offline verification unavailable (missing signature or cached root key).",
+                attestation: attestationDoc || null,
+            });
+        }
+        return verifyEd25519Signature(attestationDoc, attestationDoc.signature, key).then(function (signatureVerified) {
+            if (!signatureVerified) {
+                return {
+                    isValid: false,
+                    status: "unverified",
+                    offline: true,
+                    message: "Offline Ed25519 signature validation failed.",
+                    attestation: attestationDoc,
+                };
+            }
+            var expires = attestationDoc.expires_at || attestationDoc.valid_until;
+            if (expires) {
+                var expirationDate = new Date(expires);
+                if (expirationDate.getTime() < Date.now()) {
+                    return {
+                        isValid: false,
+                        status: "expired",
+                        offline: true,
+                        message: "Attestation expired on " + expirationDate.toISOString(),
+                        attestation: attestationDoc,
+                    };
+                }
+            }
+            return {
+                isValid: true,
+                status: attestationDoc.level === "trusted" ? "trusted" : "verified",
+                offline: true,
+                message: "Verified offline using cached registry root key.",
+                attestation: attestationDoc,
+            };
+        });
+    }
+
     // Export functions
     exports.canonicalize = canonicalize;
     exports.base64ToBytes = base64ToBytes;
     exports.verifyRawEd25519 = verifyRawEd25519;
     exports.verifyEd25519Signature = verifyEd25519Signature;
     exports.fetchAndVerifyRegistryAttestation = fetchAndVerifyRegistryAttestation;
+    exports.setRegistryPublicKey = setRegistryPublicKey;
+    exports.getRegistryPublicKey = getRegistryPublicKey;
+    exports.verifyAttestationOffline = verifyAttestationOffline;
 });

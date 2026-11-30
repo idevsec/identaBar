@@ -5,6 +5,23 @@ All notable changes to the IdentaBar project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - 2026-11-29
+
+### Added
+- **6-Vector Prompt-Injection X-Ray (`content/content.js`)**: Local, zero-telemetry inspection detecting CSS `::before`/`::after` `content:` injection, open Shadow DOMs, SVG `<text>`/`<tspan>`/`<title>`/`<desc>`, `<img alt>`, hidden DOM/CSS vectors (`clip-path`, `text-indent`, `user-select:none`, `display:none`, `same-color`), Unicode Tag (`U+E0000–U+E007F`) smuggling, and Bidi/zero-width overrides, with interactive `Highlight` / `Locate` controls and a 1-click `Test` demo trap.
+- **Shadow-DOM Floating HUD & Public Platform Trust Cards**: Non-obtrusive bottom-right floating HUD pill + inline trust indicators on GitHub repositories, Hugging Face models/spaces, and npm package pages, plus platform awareness for AI workspaces (`chatgpt.com`, `claude.ai`, `perplexity.ai`, `gemini.google.com`), MCP/Skill hubs (`mcp.so`, `smithery.ai`, `glama.ai`, `cursor.directory`, `skills.sh`), ArXiv HTML, and `localhost` dev servers.
+- **Copy & Paste-Safe Clipboard Guard**: Optional `Auto-Strip: ON/OFF` mode that strips invisible Unicode/Bidi payloads on `copy` events and on `paste` inside AI chat workspaces, plus a `Copy Clean` action.
+- **Universal Multi-Protocol Surface Discovery & Inline Previews (`background/background.js`)**: Discovers and previews `/.well-known/creduent.json`, Google A2A (`/.well-known/agent-card.json`), Anthropic MCP (`/.well-known/mcp.json`), AI Plugin (`/.well-known/ai-plugin.json`), `/llms.txt`, `/llms-full.txt`, `/robots.txt` AI crawler directives, WebMCP (`navigator.modelContext`), and `<link rel="alternate" type="text/markdown">`, backed by a 5-minute cache TTL and per-domain trust policy selector (`Standard`, `Strict`, `Trusted Origin`).
+- **Offline Verification Mode & Revocation Purge (`shared/verification.js`, `background/background.js`)**: Caches the Creduent registry root public key for offline Ed25519 verification (`Verified Offline (Cached Key)`) and purges cached attestations immediately on HTTP `410` revocation.
+- **3-Tab Multi-Menu Popup & Audit Export**: Segmented `Overview` · `X-Ray` · `Surfaces` navigation with Trust Score Ring (`0–100`), 3-tile Quick Stat Strip, 7-day attestation expiry indicator, `Copy Audit Report (Markdown)`, and CLI onboarding (`npx @idevsec/creduent-cli init --domain <host> --auto-dns`) for unsigned surfaces.
+- **VS Code `SKILL-INJECT` X-Ray & Identity Lifecycle (`xrayDiagnostics.ts`, `lifecycle.ts`, `extension.ts`)**: Inline diagnostics for `creduent.json` and hidden Unicode/Bidi/comment traps in `SKILL.md`, `AGENTS.md`, `.cursorrules`, `.mcp.json`, and `README.md`; boundary-aware Python/JS/TS/Rust (`Cargo.toml`)/MCP framework detection; OS-backed `vscode.SecretStorage` + `0o600` `.bak` backups; multi-agent workspace profiles; 3-state badges (`Local`, `Domain-Verified`, `Registry-Registered`); `Claim Existing Agent`, `Import Identity`, and `Rotate Key`; plus 3s DNS pre-flight timeout and HTTPS-only production enforcement.
+- **Cross-Browser Build Targets & Automated Suites**: Added `build-ext.js` (`dist/chrome`, `dist/firefox`, `dist/safari`), `tests/release-readiness.test.mjs` (`11/11` Node tests), and `tests/playwright_xray_test.py` (`4/4` Chromium X-Ray fixtures).
+- **DevTools Surfaces & X-Ray Summary**: Added detected surfaces and prompt-injection trap counts to `devtools/panel.html` and `devtools/panel.js`.
+
+### Changed
+- **New Vector Identity**: Replaced extension and VS Code icons with an Identity Bar monogram SVG (`icon.svg`) featuring an indigo/cyan verification bar and status node, plus rendered `16x16`, `48x48`, and `128x128` PNG assets.
+- **Dark-Glass Security HUD UI**: Redesigned `popup/popup.html`, `popup/popup.css`, and `popup/popup.js` with an obsidian dark-glass HUD theme, `prefers-reduced-motion` support, semantic trust badges (`Registry-Registered` vs `Has Sig` vs `Unsigned`), and zero `innerHTML` DOM construction.
+
 ## [1.2.0] - 2026-11-28
 
 ### Changed

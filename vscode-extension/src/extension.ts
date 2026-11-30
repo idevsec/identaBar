@@ -2,8 +2,20 @@ import * as vscode from "vscode";
 import * as crypto from "crypto";
 import * as path from "path";
 import * as fs from "fs";
+import * as http from "http";
 import * as https from "https";
+import * as dns from "dns";
 import * as verification from "./shared/verification";
+import { registerXrayDiagnostics } from "./xrayDiagnostics";
+import {
+    findWorkspaceManifests,
+    resolveLifecycleStage,
+    storePrivateKeySecurely,
+    claimExistingAgent,
+    importIdentity,
+    rotateAgentKey,
+    slugifyAgentId,
+} from "./lifecycle";
 
 // Ephemeral cache to store resolved attestation documents in memory
 const attestationCache = new Map<string, any>();
@@ -15,8 +27,10 @@ let agentTreeProvider: AgentTreeProvider;
 let frameworksProvider: FrameworksProvider;
 let registriesProvider: RegistriesProvider;
 let helpProvider: HelpProvider;
+let extensionContext: vscode.ExtensionContext;
 
 export function activate(context: vscode.ExtensionContext) {
+    extensionContext = context;
     outputChannel = vscode.window.createOutputChannel("IdentaBar");
     outputChannel.appendLine("[IdentaBar] VS Code Extension Activated.");
 
@@ -114,7 +128,26 @@ export function activate(context: vscode.ExtensionContext) {
         })
     );
 
+    context.subscriptions.push(
+        vscode.commands.registerCommand("identabar.claimAgent", async () => {
+            await claimExistingAgent(context, outputChannel, () => runWorkspaceVerification(true));
+        })
+    );
+
+    context.subscriptions.push(
+        vscode.commands.registerCommand("identabar.importIdentity", async () => {
+            await importIdentity(context, outputChannel, () => runWorkspaceVerification(true));
+        })
+    );
+
+    context.subscriptions.push(
+        vscode.commands.registerCommand("identabar.rotateAgentKey", async () => {
+            await rotateAgentKey(context, outputChannel, () => runWorkspaceVerification(true));
+        })
+    );
+
     // Auto-scan on load if enabled
+    registerXrayDiagnostics(context);
     const config = vscode.workspace.getConfiguration("identabar");
     if (config.get<boolean>("enableAutomaticScanning", true)) {
         runWorkspaceVerification();
@@ -161,18 +194,7 @@ async function runWorkspaceVerification(forceRefresh = false) {
 
     for (const folder of folders) {
         const rootPath = folder.uri.fsPath;
-
-        // Look in common directories (creduent.json primary, legacy agent.json fallback)
-        const pathsToCheck = [
-            path.join(rootPath, ".well-known", "creduent.json"),
-            path.join(rootPath, "public", ".well-known", "creduent.json"),
-            path.join(rootPath, ".creduent", "creduent.json"),
-            path.join(rootPath, "creduent.json"),
-            path.join(rootPath, ".well-known", "agent.json"),
-            path.join(rootPath, "public", ".well-known", "agent.json"),
-            path.join(rootPath, ".creduent", "agent.json"),
-            path.join(rootPath, "agent.json"),
-        ];
+        const pathsToCheck = findWorkspaceManifests(rootPath);
 
         for (const filePath of pathsToCheck) {
             if (fs.existsSync(filePath)) {
@@ -186,8 +208,9 @@ async function runWorkspaceVerification(forceRefresh = false) {
                         continue;
                     }
 
-                    const verification = await verifyAgentAttestation(agentJson, forceRefresh);
-                    foundAgents.push(verification);
+                    const res = await verifyAgentAttestation(agentJson, forceRefresh);
+                    res.lifecycleStage = await resolveLifecycleStage(res.domain, res.agentId, res.status);
+                    foundAgents.push(res);
                 } catch (err: any) {
                     outputChannel.appendLine(`[Error] Failed to read or parse ${filePath}: ${err.message}`);
                 }
@@ -350,6 +373,15 @@ class AgentTreeProvider implements vscode.TreeDataProvider<AgentTreeItem> {
                         "status-attribute",
                         agent.status,
                         undefined,
+                        agent.agentId
+                    ),
+                    new AgentTreeItem(
+                        "Lifecycle",
+                        agent.lifecycleStage || "Local",
+                        vscode.TreeItemCollapsibleState.None,
+                        "attribute",
+                        undefined,
+                        "layers",
                         agent.agentId
                     ),
                     new AgentTreeItem(
@@ -600,18 +632,50 @@ async function createAgentIdentity(detectedFramework?: string) {
             signature: signature.toString("base64"),
         };
 
-        // Save to workspace root
+        // Save to workspace root (supporting multi-agent profiles + SecretStorage + backup)
         const rootPath = folders[0].uri.fsPath;
         const creduentDir = path.join(rootPath, ".creduent");
         if (!fs.existsSync(creduentDir)) {
             fs.mkdirSync(creduentDir, { recursive: true });
         }
 
-        const agentJsonPath = path.join(creduentDir, "creduent.json");
-        const privateKeyPath = path.join(creduentDir, "private.pem");
+        let agentJsonPath = path.join(creduentDir, "creduent.json");
+        let privateKeyPath = path.join(creduentDir, "private.pem");
 
-        fs.writeFileSync(agentJsonPath, JSON.stringify(finalAgentJson, null, 2), "utf8");
-        fs.writeFileSync(privateKeyPath, privateKey, { encoding: "utf8", mode: 0o600 });
+        if (fs.existsSync(agentJsonPath) || fs.existsSync(privateKeyPath)) {
+            const choice = await vscode.window.showWarningMessage(
+                "An existing Creduent identity already exists in .creduent/. Create a separate multi-agent profile or back up and overwrite?",
+                { modal: true },
+                "New Agent Profile",
+                "Backup & Overwrite"
+            );
+            if (choice === "New Agent Profile") {
+                const profileDir = path.join(creduentDir, "agents", slugifyAgentId(agentId));
+                fs.mkdirSync(profileDir, { recursive: true });
+                agentJsonPath = path.join(profileDir, "creduent.json");
+                privateKeyPath = path.join(profileDir, "private.pem");
+            } else if (choice === "Backup & Overwrite") {
+                const stamp = Date.now();
+                if (fs.existsSync(agentJsonPath)) {
+                    fs.copyFileSync(agentJsonPath, `${agentJsonPath}.bak.${stamp}`);
+                }
+            } else {
+                outputChannel.appendLine("[IdentaBar] Identity creation cancelled: existing .creduent files preserved.");
+                return;
+            }
+        }
+
+        // Write private key to OS SecretStorage + disk (0o600 with .bak backup), then manifest
+        await storePrivateKeySecurely(extensionContext, agentId, privateKey, privateKeyPath);
+        try {
+            fs.writeFileSync(agentJsonPath, JSON.stringify(finalAgentJson, null, 2), "utf8");
+        } catch (manifestErr: any) {
+            vscode.window.showErrorMessage(
+                `Partial identity state: private.pem was written, but creduent.json failed (${manifestErr?.message}). Existing backups in .creduent/ are preserved.`
+            );
+            outputChannel.appendLine(`[Error] Manifest write failed after key write: ${manifestErr?.message}`);
+            return;
+        }
 
         // Prompt user about gitignore safety
         const gitignorePath = path.join(rootPath, ".gitignore");
@@ -647,9 +711,38 @@ async function createAgentIdentity(detectedFramework?: string) {
                 return;
             }
 
+            // Pre-flight DNS TXT check (bounded 3s timeout)
+            try {
+                const txtRecords = await Promise.race([
+                    dns.promises.resolveTxt(`_creduent.${domain}`),
+                    new Promise<string[][]>((_, reject) => setTimeout(() => reject(new Error("DNS_TIMEOUT")), 3000)),
+                ]);
+                const flat = txtRecords.map((r) => r.join("")).join(" ");
+                if (!flat.includes(agentId)) {
+                    const cont = await vscode.window.showWarningMessage(
+                        `DNS TXT record for _creduent.${domain} was found, but does not yet reference ${agentId}. Publish anyway?`,
+                        "Publish Anyway", "Cancel"
+                    );
+                    if (cont !== "Publish Anyway") return;
+                }
+            } catch (dnsErr: any) {
+                const cont = await vscode.window.showWarningMessage(
+                    `Could not resolve DNS TXT for _creduent.${domain} (${dnsErr?.code || dnsErr?.message || "NXDOMAIN"}). Publish anyway?`,
+                    "Publish Anyway", "Cancel"
+                );
+                if (cont !== "Publish Anyway") return;
+            }
+
             const config = vscode.workspace.getConfiguration("identabar");
             const registryUrl = config.get<string>("registryUrl", "https://creduent.idevsec.com");
             const registerEndpoint = `${registryUrl}/registry/register`;
+            const reqUrl = new URL(registerEndpoint);
+            const isLocalRegistry = reqUrl.hostname === "localhost" || reqUrl.hostname === "127.0.0.1";
+            if (reqUrl.protocol !== "https:" && !isLocalRegistry) {
+                vscode.window.showErrorMessage("Security error: Production Creduent registries must use HTTPS.");
+                outputChannel.appendLine(`[Error] Blocked insecure non-localhost registry URL: ${registerEndpoint}`);
+                return;
+            }
             
             const payload = JSON.stringify({
                 agent_id: agentId,
@@ -659,8 +752,8 @@ async function createAgentIdentity(detectedFramework?: string) {
             
             outputChannel.appendLine(`[IdentaBar] Sending registration to ${registerEndpoint}...`);
             
-            const reqUrl = new URL(registerEndpoint);
-            const req = https.request(reqUrl, {
+            const transport = reqUrl.protocol === "http:" ? http : https;
+            const req = transport.request(reqUrl, {
                 method: "POST",
                 timeout: 5000,
                 headers: {
@@ -672,7 +765,20 @@ async function createAgentIdentity(detectedFramework?: string) {
                 res.on("data", (chunk: any) => data += chunk);
                 res.on("end", () => {
                     if (res.statusCode && res.statusCode >= 200 && res.statusCode < 300) {
-                        vscode.window.showInformationMessage(`Successfully registered ${agentId} on Creduent!`);
+                        let parsed: any = null;
+                        try {
+                            parsed = JSON.parse(data);
+                        } catch (e) {}
+                        if (!parsed || parsed.error || parsed.status === "error") {
+                            vscode.window.showErrorMessage(`Registry returned invalid/error response: ${parsed?.error || data}`);
+                            outputChannel.appendLine(`[Error] Unexpected registry body: ${data}`);
+                            return;
+                        }
+                        if (parsed.status === "pending") {
+                            vscode.window.showInformationMessage(`Registration submitted (Pending verification) for ${parsed.agent_id || agentId}.`);
+                        } else {
+                            vscode.window.showInformationMessage(`Successfully registered ${parsed.agent_id || agentId} on Creduent!`);
+                        }
                         outputChannel.appendLine(`[Success] Registry response: ${data}`);
                         runWorkspaceVerification(true);
                     } else {
@@ -758,29 +864,108 @@ function findPrivateKey(folders: readonly vscode.WorkspaceFolder[] | undefined):
 }
 
 function detectAIAgents(folders: readonly vscode.WorkspaceFolder[]): string[] {
-    const aiIndicators = ["langchain", "crewai", "openai", "anthropic", "smolagents", "autogen", "creduent-client"];
+    const aiIndicators = [
+        // Creduent
+        "creduent",
+        "creduent-client",
+        // MCP SDKs (JS/TS, Python, Rust)
+        "@modelcontextprotocol/sdk",
+        "fastmcp",
+        "mcp-server",
+        "rmcp",
+        "rust-mcp-sdk",
+        "mcp-rs",
+        // Python AI Agents & SDKs
+        "langchain",
+        "langgraph",
+        "crewai",
+        "autogen",
+        "pyautogen",
+        "autogen-agentchat",
+        "smolagents",
+        "pydantic-ai",
+        "llama-index",
+        "llamaindex",
+        "openai-agents",
+        "google-adk",
+        "agno",
+        "phidata",
+        "semantic-kernel",
+        "haystack",
+        "dspy",
+        "strands-agents",
+        "openai",
+        "anthropic",
+        "google-genai",
+        // JS/TS AI Agents & SDKs
+        "@langchain/core",
+        "@langchain/langgraph",
+        "@mastra/core",
+        "mastra",
+        "@ai-sdk/",
+        "voltagent",
+        "elizaos",
+        "bee-agent-framework",
+        "@anthropic-ai/sdk",
+        // Rust AI Agents & Inference
+        "rig-core",
+        "langchain-rust",
+        "kalosm",
+        "async-openai",
+        "mistralrs",
+        "autoagents",
+        "llm-chain",
+        "candle-core",
+        "orca-rs",
+    ];
     const detected = new Set<string>();
 
     for (const folder of folders) {
         const rootPath = folder.uri.fsPath;
-        const filesToCheck = [
-            path.join(rootPath, "package.json"),
-            path.join(rootPath, "requirements.txt"),
-            path.join(rootPath, "pyproject.toml")
-        ];
 
-        for (const filePath of filesToCheck) {
-            if (fs.existsSync(filePath)) {
-                try {
-                    const content = fs.readFileSync(filePath, "utf8").toLowerCase();
+        // 1. Parse package.json dependencies & devDependencies accurately
+        const pkgPath = path.join(rootPath, "package.json");
+        if (fs.existsSync(pkgPath)) {
+            try {
+                const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+                const allDeps = Object.keys({
+                    ...(pkg.dependencies || {}),
+                    ...(pkg.devDependencies || {}),
+                    ...(pkg.peerDependencies || {}),
+                }).map((d) => d.toLowerCase());
+                for (const dep of allDeps) {
                     for (const indicator of aiIndicators) {
-                        if (content.includes(indicator)) {
+                        if (dep === indicator || (indicator.endsWith("/") && dep.startsWith(indicator))) {
                             detected.add(indicator);
                         }
                     }
-                } catch (e) {
-                    // Ignore read errors for detection
                 }
+            } catch (e) {}
+        }
+
+        // 2. Boundary-aware matching for requirements.txt, pyproject.toml, Cargo.toml
+        const textFiles = [
+            path.join(rootPath, "requirements.txt"),
+            path.join(rootPath, "pyproject.toml"),
+            path.join(rootPath, "Cargo.toml"),
+        ];
+        for (const filePath of textFiles) {
+            if (fs.existsSync(filePath)) {
+                try {
+                    const content = fs
+                        .readFileSync(filePath, "utf8")
+                        .split(/\r?\n/)
+                        .map((line) => line.replace(/#.*$/, ""))
+                        .join("\n")
+                        .toLowerCase();
+                    for (const indicator of aiIndicators) {
+                        const escaped = indicator.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+                        const boundaryRe = new RegExp(`(^|[^a-z0-9_-])${escaped}([^a-z0-9_-]|$)`, "m");
+                        if (boundaryRe.test(content)) {
+                            detected.add(indicator);
+                        }
+                    }
+                } catch (e) {}
             }
         }
     }

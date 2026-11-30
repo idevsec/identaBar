@@ -1,79 +1,78 @@
-# IdentaBar: The Official Creduent Verification Client
+# IdentaBar
 
-IdentaBar is the official reference implementation for verifying AI agent identities using the [Creduent Open Protocol](https://creduent.idevsec.com). Created and developed by [IDevSec](https://idevsec.com).
+**See the Hidden. Verify the Agent. Trust with Proof.**
 
-## What is Creduent?
+IdentaBar is a local, zero-telemetry AI agent trust inspector, prompt-injection X-Ray, and [Creduent Open Protocol](https://creduent.idevsec.com) identity client for browsers and VS Code. Created and stewarded by [IDevSec](https://idevsec.com).
 
-Creduent is the canonical open application-layer protocol for cryptographic identity and trust verification of autonomous AI agents, originally created by Kashish Kanojia and stewarded by IDevSec.
+See [EVOLUTION.md](./EVOLUTION.md) for a side-by-side comparison of **v1.0 vs v2.0**.
 
-IdentaBar secures both browser sessions and local development environments through two dedicated clients.
+---
+
+## Core Capabilities (v2.0)
+
+1. **AI Security Inspection (Prompt-Injection X-Ray):**
+   - **Browser (`content.js`):** Detects suspicious hidden indicators across DOM/CSS hiding (`display:none`, `opacity:0`, `same-color`, `clip-path`, `text-indent`, `user-select:none`), CSS `::before`/`::after` `content:`, open Shadow DOMs, SVG `<text>`/`<title>`/`<desc>`, `aria-label`/`img[alt]`/HTML comments, Unicode Tag smuggling (`U+E0000-U+E007F`), and Bidi/zero-width overrides. Includes live on-page highlighting and an isolated Shadow-DOM Floating HUD.
+   - **Copy & Paste-Safe Guard:** Optionally auto-strips invisible Unicode/Bidi sequences on `copy` events and on `paste` inside AI workspaces (`chatgpt.com`, `claude.ai`, `perplexity.ai`, `gemini.google.com`).
+   - **VS Code (`xrayDiagnostics.ts`):** Flags Unicode Tag smuggling, Bidi overrides, and suspicious HTML comment patterns inside `SKILL.md`, `AGENTS.md`, `.cursorrules`, `.mcp.json`, and `README.md`, alongside inline `creduent.json` diagnostics.
+2. **Multi-Protocol Surface Discovery (`background.js`):**
+   - Neutrally discovers and previews `/.well-known/creduent.json`, Google A2A (`/.well-known/agent-card.json`), Anthropic MCP (`/.well-known/mcp.json`), `/.well-known/ai-plugin.json`, `/llms.txt`, `/llms-full.txt`, `/robots.txt` AI crawler rules, WebMCP (`navigator.modelContext`), and `<link rel="alternate" type="text/markdown">` on live domains and `localhost` dev servers.
+   - Clearly separates unsigned surfaces (`Unsigned`) and signature-bearing manifests (`Has Sig`) from full Creduent DNS + registry verification (`Registry-Registered`).
+3. **Agent Identity Lifecycle & Verification:**
+   - Generates local Ed25519 keypairs (OS-backed `vscode.SecretStorage` + `0o600` `.creduent/` storage with `.bak` backups), canonicalizes manifests via RFC 8785 (JCS), runs DNS TXT pre-flight checks, and supports multi-agent workspace profiles, Claim, Import, and Key Rotation.
+   - Supports **Offline Verification Mode** using cached registry root keys (explicitly labeled as cached-key verification without live DNS/revocation status) and purges cached attestations immediately on HTTP `410` revocation.
 
 ---
 
 ## Repository Structure
 
-This repository is organized as a monorepo:
-
 ### `shared/`
+Cross-platform cryptographic verification module shared between both clients: RFC 8785 JCS canonicalization, Ed25519 signature validation, and registry/offline attestation verification.
 
-The core cryptographic verification module shared between both clients. Contains JCS canonicalization, Ed25519 signature validation, and registry attestation retrieval logic.
-
-Run `node sync-shared.js` at the root to sync the module. In local development, it creates directory junctions or symlinks for hot-reloading. In CI and production builds, it performs a recursive file copy.
+Run `node sync-shared.js` at the root to link `shared/` into both extensions (`--copy` for recursive CI copies).
 
 ### `browser-extension/`
+Manifest V3 extension with a 3-tab dark-glass popup (`Overview`, `X-Ray`, `Surfaces`), DevTools verification playground, Trust Score Ring, Shareable Markdown Audit export, and inline trust pills on GitHub, Hugging Face, and npm.
 
-A Manifest V3 web extension for Google Chrome, Microsoft Edge, Brave, Opera, and Mozilla Firefox (109+).
-
-**Browser Extension Idea Originator:** [Madhura Suryawanshi](https://www.linkedin.com/in/madhura-suryawanshi-9ba285309/)
-
-Automatically scans visited domains for agent identity configurations, resolves attestation records from the registry, and displays real-time trust badges in the browser toolbar. Includes a DevTools verification playground.
-
-Available on: [Mozilla Add-ons](https://addons.mozilla.org/en-US/firefox/addon/identabar/) | Chrome Web Store (pending review) | Microsoft Edge Add-ons (pending review)
+- **Build browser targets:** Run `node build-ext.js` to generate clean target bundles in `dist/chrome/` (Chrome, Edge, Brave, Arc, Opera), `dist/firefox/` (Firefox 142+ / Mozilla AMO), and `dist/safari/` (Safari WebKit).
+- **Browser Extension Idea Originator:** [Madhura Suryawanshi](https://www.linkedin.com/in/madhura-suryawanshi-9ba285309/)
+- **Available on:** [Mozilla Add-ons](https://addons.mozilla.org/en-US/firefox/addon/identabar/) | Chrome Web Store (pending) | Microsoft Edge Add-ons (pending)
 
 ### `vscode-extension/`
+Desktop extension for VS Code and VSCodium (`v1.74.0+`) featuring Workspace Agents, Detected Frameworks (`package.json`, `requirements.txt`, `pyproject.toml`, `Cargo.toml` across Python, JS/TS, Rust, and MCP SDKs), Registries, inline X-Ray diagnostics, and identity lifecycle commands.
 
-A desktop integration extension for Visual Studio Code and VSCodium.
-
-Scans workspace folders for `creduent.json` files, performs local Ed25519 signature verification, and displays trust status in the status bar. Provides a multi-section sidebar with four views: Workspace Agents, Detected Frameworks, Registries, and Help and Feedback. Enables one-click keypair generation and live agent registration directly to the Creduent registry from inside the IDE.
-
-Available on: [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=IDevSec.identabar) | [Open VSX Registry](https://open-vsx.org/extension/IDevSec/identabar)
+- **Available on:** [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=IDevSec.identabar) | [Open VSX Registry](https://open-vsx.org/extension/IDevSec/identabar)
 
 ---
 
-## Verification Flow
+## Privacy & Outbound Network Requests
 
-Both clients follow the same zero-dependency cryptographic verification process:
+IdentaBar runs **100% locally with zero telemetry**, zero analytics, and zero external LLM API calls (`data_collection_permissions: { required: ["none"] }`).
 
-1. **Resolution:** Detects agent metadata declarations via `creduent.json` files or `.well-known/creduent.json` discovery.
-2. **Registry Fetch:** Connects to the resolver at `https://creduent.idevsec.com` to retrieve the agent's JCS attestation record.
-3. **Local Validation:** Verifies the document signature locally using the native Web Crypto API in browsers or the native `crypto` module in VS Code. No data leaves the client.
-4. **Enforcement:** Validates revocation status and expiration timestamps (`valid_until` / `expires_at`) and updates trust indicators accordingly.
+The only outbound network requests made by the extension are:
+1. **Active Origin Discovery (`background.js`):** Fetches `/.well-known/creduent.json`, `/.well-known/agent-card.json`, `/.well-known/mcp.json`, `/.well-known/ai-plugin.json`, `/llms.txt`, `/llms-full.txt`, and `/robots.txt` on the visited domain.
+2. **Creduent Registry Lookup:** Queries `https://creduent.idevsec.com` (or your configured `identabar.registryUrl`, HTTPS required outside `localhost`) to fetch agent attestations and the registry public key.
 
----
-
-## Platform Support
-
-- **Browsers:** Firefox 109+ (live), Chrome and Edge (under store review), Brave, Opera
-- **IDEs:** VS Code and VSCodium (v1.74.0 and above)
+No visited page text, clipboard contents, or workspace source files are ever transmitted to external servers.
 
 ---
 
-## Technical Specifications
+## Local Build & Verification
 
-- **License:** Apache 2.0 (includes patent grant)
-- **Cryptography:** Ed25519 signatures
-- **Canonicalization:** JSON Canonicalization Scheme - RFC 8785
-- **Key Storage:** 0o600 owner-only file permissions for private keys
-- **Network:** 5-second timeout on all outbound registry requests
-- **Verification:** 100% client-side - no telemetry, no data collection
+```bash
+node sync-shared.js
+node build-ext.js
+node --test tests/release-readiness.test.mjs
+python tests/playwright_xray_test.py
+cd vscode-extension && npm run compile
+```
 
 ---
 
 ## Authors & Credits
 
-- **Creator & Lead Developer:** Kashish Kanojia
-- **Browser Extension Idea Originator:** [Madhura Suryawanshi](https://www.linkedin.com/in/madhura-suryawanshi-9ba285309/)
-- **Stewardship:** IDevSec
+- **Creator, Architect & Lead Developer:** [Kashish Kanojia](https://github.com/cyberfascinate) *(VS Code client, [`v2.0`](./EVOLUTION.md#v20-the-security-discovery--lifecycle-leap-v200) Prompt-Injection X-Ray, Multi-Protocol Surface Discovery, Identity Lifecycle, and Creduent verification architecture)*
+- **Browser Extension Idea Originator ([`v1.0`](./EVOLUTION.md#v10-the-foundation-v100---v120)):** [Madhura Suryawanshi](https://www.linkedin.com/in/madhura-suryawanshi-9ba285309/) *(initial Creduent browser trust-badge concept)*
+- **Stewardship:** [IDevSec](https://idevsec.com)
 
 See [AUTHORS.md](./AUTHORS.md) for full project attribution details.
 

@@ -101,6 +101,12 @@ function loadActiveTabData() {
                 mainGrid.style.display = "none";
                 noAgentState.style.display = "flex";
                 domainDisplay.textContent = response ? response.domain : "unknown-domain.com";
+                const summaryEl = document.getElementById("no-agent-scan-summary");
+                if (summaryEl) {
+                    const surfaceCount = (response && response.surfaces) ? response.surfaces.length : 0;
+                    const trapCount = (response && response.traps) ? response.traps.length : 0;
+                    summaryEl.textContent = `Surfaces: ${surfaceCount} | Prompt-Injection Traps: ${trapCount}`;
+                }
                 return;
             }
 
@@ -108,6 +114,8 @@ function loadActiveTabData() {
             mainGrid.style.display = "grid";
             noAgentState.style.display = "none";
             domainDisplay.textContent = response.domain;
+
+            renderSurfacesAndTraps(response.surfaces || [], response.traps || []);
 
             currentAgents = response.agents;
 
@@ -288,6 +296,36 @@ function printConsoleLog(text, type = "info") {
     }
     verifyConsole.appendChild(line);
     verifyConsole.scrollTop = verifyConsole.scrollHeight;
+}
+
+// Render v2.0.0 Surfaces & X-Ray summary
+function renderSurfacesAndTraps(surfaces, traps) {
+    const surfacesEl = document.getElementById("devtools-surfaces");
+    const trapsEl = document.getElementById("devtools-traps");
+
+    if (surfacesEl) {
+        surfacesEl.textContent = "";
+        if (surfaces.length > 0) {
+            surfaces.forEach((s) => {
+                const tag = document.createElement("span");
+                tag.className = "pill-tag-soft";
+                tag.textContent = `${s.label || s.id}: ${s.signed ? "Signed" : "Unsigned"}`;
+                surfacesEl.appendChild(tag);
+            });
+        } else {
+            surfacesEl.textContent = "None";
+        }
+    }
+
+    if (trapsEl) {
+        if (traps.length > 0) {
+            trapsEl.textContent = `${traps.length} suspicious pattern(s)`;
+            trapsEl.style.color = "var(--ruby)";
+        } else {
+            trapsEl.textContent = "0 detected (Clean)";
+            trapsEl.style.color = "var(--success)";
+        }
+    }
 }
 
 // Listen for tab navigation inside devtools context

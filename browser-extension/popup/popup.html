@@ -7,116 +7,262 @@
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
-  <div class="popup-container">
-    <!-- Header -->
-    <header class="header">
-      <div class="domain-info">
-        <img class="brand-icon" src="/assets/icons/icon.svg" alt="IdentaBar Logo">
-        <span id="domain-name" class="domain-text">Detecting...</span>
+  <div class="popover">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="topbar-brand">
+        <img class="brand-icon" src="/assets/icons/icon.svg" alt="IdentaBar">
+        <div class="topbar-meta">
+          <span id="domain-name" class="domain-title">Detecting...</span>
+          <span class="domain-subtitle">AI Trust &amp; Prompt X-Ray</span>
+        </div>
       </div>
+      <button class="icon-btn" id="btn-rescan" title="Re-scan current page" aria-label="Re-scan current page">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="23 4 23 10 17 10"></polyline>
+          <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+        </svg>
+      </button>
     </header>
 
-    <!-- Main Content State -->
-    <main class="main-content">
-      <!-- Loading State -->
-      <div id="state-loading" class="state-panel active" style="align-items: stretch; gap: var(--spacing-md);">
-        <div class="skeleton-badge-card"></div>
-        <div class="skeleton-details">
-          <div class="skeleton-line" style="width: 30%;"></div>
-          <div class="skeleton-line" style="width: 85%;"></div>
-          <div class="skeleton-line" style="width: 55%;"></div>
-          <div class="skeleton-line" style="width: 95%;"></div>
-        </div>
-      </div>
+    <!-- 3-Tab Segmented Navigation -->
+    <nav class="segmented-tabs" role="tablist" aria-label="Inspector sections">
+      <button class="seg-tab active" role="tab" aria-selected="true" data-tab="overview" id="tab-btn-overview">
+        <span>Overview</span>
+      </button>
+      <button class="seg-tab" role="tab" aria-selected="false" data-tab="xray" id="tab-btn-xray">
+        <span>X-Ray</span>
+        <span class="seg-badge" id="badge-xray">0</span>
+      </button>
+      <button class="seg-tab" role="tab" aria-selected="false" data-tab="surfaces" id="tab-btn-surfaces">
+        <span>Surfaces</span>
+        <span class="seg-badge" id="badge-surfaces">0</span>
+      </button>
+    </nav>
 
-      <!-- No Agent Detected State -->
-      <div id="state-none" class="state-panel">
-        <div class="none-icon-wrapper">
-          <svg class="alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="10"></circle>
-            <line x1="12" y1="8" x2="12" y2="12"></line>
-            <line x1="12" y1="16" x2="12.01" y2="16"></line>
-          </svg>
-        </div>
-        <h2 class="state-title">No Agent Attestation</h2>
-        <p class="state-description">This website does not present a verified Creduent identity signature in its meta headers or directory roots.</p>
+    <!-- Loading Skeleton -->
+    <main id="state-loading" class="stack active" aria-busy="true">
+      <div class="card skeleton-card">
+        <div class="skeleton-line w-40"></div>
+        <div class="skeleton-line w-85"></div>
       </div>
+      <div class="card skeleton-card">
+        <div class="skeleton-line w-55"></div>
+        <div class="skeleton-line w-90"></div>
+        <div class="skeleton-line w-70"></div>
+      </div>
+    </main>
 
-      <!-- Verified/Trusted Agent State -->
-      <div id="state-agent" class="state-panel">
-        <!-- Status Card -->
-        <div class="status-card" id="status-container">
-          <div class="status-badge" id="status-badge">
-            <span class="status-dot"></span>
-            <span id="status-text">TRUSTED</span>
+    <!-- Main Loaded View -->
+    <main id="state-loaded" class="stack">
+      <!-- TAB 1: OVERVIEW -->
+      <div class="tab-pane active" id="pane-overview" role="tabpanel">
+        <!-- Trust Posture Hero -->
+        <section class="card posture-card" id="posture-card">
+          <div class="posture-top">
+            <div class="posture-main">
+              <div class="posture-header">
+                <span class="status-pill" id="posture-pill">
+                  <span class="status-dot"></span>
+                  <span id="posture-badge-text">CLEAN</span>
+                </span>
+                <div class="posture-tags">
+                  <span class="expiry-pill" id="expiry-pill" style="display: none;"></span>
+                  <span class="posture-version" id="posture-level-tag"></span>
+                </div>
+              </div>
+              <h1 class="posture-title" id="posture-title">No Agent Surface</h1>
+              <p class="posture-desc" id="posture-desc">No AI manifests or hidden prompt traps detected on this page.</p>
+            </div>
+            <div class="score-ring" id="score-ring" title="Page AI Trust Score">
+              <svg viewBox="0 0 44 44" class="score-svg">
+                <circle class="score-track" cx="22" cy="22" r="18"></circle>
+                <circle class="score-arc" id="score-arc" cx="22" cy="22" r="18" stroke-dasharray="113.1" stroke-dashoffset="0"></circle>
+              </svg>
+              <span class="score-num" id="score-num">100</span>
+            </div>
           </div>
-        </div>
+        </section>
 
-        <!-- Selector for multiple agents -->
-        <div id="selector-container" class="selector-card" style="display: none;">
-          <label class="detail-label">Active Agent Profiles</label>
-          <div class="select-wrapper">
-            <select id="agent-selector" class="agent-dropdown">
-              <!-- Dynamically populated options -->
+        <!-- 3-Tile Quick Stat Strip -->
+        <section class="stat-strip" aria-label="Quick scan summary">
+          <button class="stat-tile" id="stat-surfaces-btn" type="button">
+            <span class="stat-value" id="stat-surfaces-val">0</span>
+            <span class="stat-label">Surfaces</span>
+          </button>
+          <button class="stat-tile" id="stat-xray-btn" type="button">
+            <span class="stat-value" id="stat-xray-val">0</span>
+            <span class="stat-label">Traps</span>
+          </button>
+          <div class="stat-tile stat-tile-static">
+            <span class="stat-value" id="stat-identity-val">None</span>
+            <span class="stat-label">Creduent</span>
+          </div>
+        </section>
+
+        <!-- Platform Context Card (GitHub / HF / AI Chat) -->
+        <section class="card grouped-card" id="platform-card" style="display: none;">
+          <div class="row row-between">
+            <div class="row-label-group">
+              <span class="row-title" id="platform-label">Platform</span>
+              <span class="row-caption" id="platform-hint"></span>
+            </div>
+            <span class="surface-pill signed" id="platform-badge">Active</span>
+          </div>
+        </section>
+
+        <!-- Unsigned Market-Creator Callout -->
+        <section class="card callout-card" id="secure-callout" style="display: none;">
+          <div class="callout-header">
+            <span class="callout-title">Missing Cryptographic Identity</span>
+            <span class="callout-badge">CLI Fix</span>
+          </div>
+          <p class="callout-desc">Sign manifests &amp; bind DNS ownership proof with Creduent:</p>
+          <div class="cli-box">
+            <code id="cli-snippet" class="cli-code">npx @idevsec/creduent-cli init --auto-dns</code>
+            <button class="icon-btn-sm cli-copy-btn" id="btn-copy-cli" title="Copy CLI command" aria-label="Copy CLI command">
+              <svg class="copy-default" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+              </svg>
+              <svg class="copy-done" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="display: none;">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            </button>
+          </div>
+        </section>
+
+        <!-- Verified Creduent Identity Details -->
+        <section class="card grouped-card" id="identity-card" style="display: none;">
+          <div id="selector-container" class="row row-between" style="display: none;">
+            <span class="row-label">Profile</span>
+            <select id="agent-selector" class="select-input" aria-label="Select agent profile"></select>
+          </div>
+
+          <div class="row row-between">
+            <div class="row-label-group">
+              <span class="row-label">Agent URI</span>
+              <span class="row-value mono" id="agent-id">creduent://...</span>
+            </div>
+            <button class="icon-btn-sm" id="copy-uri-btn" title="Copy Agent URI" aria-label="Copy Agent URI">
+              <svg class="copy-default" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+              </svg>
+              <svg class="copy-done" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="display: none;">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            </button>
+          </div>
+
+          <div class="row row-between">
+            <div class="row-label-group">
+              <span class="row-label">Ed25519 Key</span>
+              <span class="row-value mono" id="public-key">ed25519:...</span>
+            </div>
+            <button class="icon-btn-sm" id="copy-key-btn" title="Copy Public Key" aria-label="Copy Public Key">
+              <svg class="copy-default" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+              </svg>
+              <svg class="copy-done" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="display: none;">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            </button>
+          </div>
+
+          <div class="row row-col">
+            <span class="row-label">Capabilities</span>
+            <div class="tags-container" id="capabilities-tags"></div>
+          </div>
+        </section>
+
+        <!-- Shareable Audit Report -->
+        <button class="btn btn-secondary btn-full" id="btn-copy-audit">Copy Audit Report (Markdown)</button>
+      </div>
+
+      <!-- TAB 2: X-RAY -->
+      <div class="tab-pane" id="pane-xray" role="tabpanel">
+        <section class="card grouped-card" id="xray-card">
+          <div class="row row-between">
+            <div class="row-label-group">
+              <span class="row-title">Prompt-Injection X-Ray</span>
+              <span class="row-caption" id="xray-summary">0 hidden prompt traps detected</span>
+            </div>
+            <div class="xray-controls">
+              <button class="pill-btn" id="btn-demo-trap" title="Test X-Ray with a harmless hidden trap">Test</button>
+              <button class="pill-btn" id="btn-highlight-traps" style="display: none;" aria-pressed="false">Highlight</button>
+            </div>
+          </div>
+          <div class="vector-grid" id="vector-grid"></div>
+          <div id="xray-traps-list" class="traps-list" style="display: none;"></div>
+        </section>
+
+        <section class="card grouped-card" id="clipboard-card">
+          <div class="row row-between">
+            <div class="row-label-group">
+              <span class="row-title">Copy-Safe Clipboard Guard</span>
+              <span class="row-caption" id="clipboard-status">Active — auto-stripping hidden traps</span>
+            </div>
+            <div class="xray-controls">
+              <button class="pill-btn active" id="btn-auto-strip" aria-pressed="true" title="Automatically strip hidden Unicode/Bidi traps on copy">Auto-Strip: ON</button>
+              <button class="pill-btn" id="btn-copy-clean" title="Copy visible selection/text with hidden Unicode traps stripped">Copy Clean</button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- TAB 3: SURFACES & TOOLS -->
+      <div class="tab-pane" id="pane-surfaces" role="tabpanel">
+        <section class="card grouped-card" id="surfaces-card">
+          <div class="section-header">Detected Agent &amp; Web Surfaces</div>
+          <div id="surfaces-list" class="grouped-rows"></div>
+          <div id="surfaces-empty" class="row-caption" style="padding: 8px 14px 12px; display: none;">No Creduent, A2A, MCP, or llms.txt manifests found.</div>
+        </section>
+
+        <section class="card grouped-card" id="robots-card" style="display: none;">
+          <div class="section-header">AI Crawler Policy (robots.txt)</div>
+          <div id="robots-list" class="tags-container" style="padding: 8px 14px 12px;"></div>
+        </section>
+
+        <section class="card grouped-card" id="policy-card">
+          <div class="row row-between">
+            <div class="row-label-group">
+              <span class="row-title">Domain Trust Policy</span>
+              <span class="row-caption">Per-origin enforcement rule</span>
+            </div>
+            <select id="domain-policy-select" class="select-input" aria-label="Domain trust policy">
+              <option value="standard">Standard</option>
+              <option value="warn_unsigned">Strict (Warn Unsigned)</option>
+              <option value="trusted">Trusted Origin</option>
             </select>
           </div>
-        </div>
+        </section>
 
-        <!-- Details Grid -->
-        <div class="details-section">
-          <div class="detail-row">
-            <label class="detail-label">Agent ID</label>
-            <div class="detail-value" id="agent-id">creduent://c2s/auditor</div>
+        <!-- Handshake Log -->
+        <section class="card grouped-card" id="ping-card" style="display: none;">
+          <div class="row row-between">
+            <span class="row-title">Challenge Handshake</span>
+            <span id="ping-status" class="status-tag">IDLE</span>
           </div>
+          <div id="ping-details" class="log-box mono"></div>
+        </section>
 
-          <div class="detail-row">
-            <div class="label-header">
-              <label class="detail-label">Public Key</label>
-              <button class="copy-btn" id="copy-key-btn" title="Copy Public Key">
-                <svg class="copy-icon default-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                </svg>
-                <svg class="copy-icon success-icon" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2" style="display: none; width: 12px; height: 12px;">
-                  <polyline points="20 6 9 17 4 12"></polyline>
-                </svg>
-              </button>
-            </div>
-            <div class="detail-value monospace" id="public-key">ed25519:3vvH...</div>
-          </div>
-
-          <div class="detail-row">
-            <label class="detail-label">Capabilities</label>
-            <div class="tags-container" id="capabilities-tags">
-              <!-- Dynamically populated tags -->
-            </div>
-          </div>
-        </div>
-
-        <!-- Handshake Simulation Card -->
-        <div id="ping-card" class="selector-card" style="display: none; margin-top: 12px;">
-          <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
-            <span class="detail-label">Handshake Status</span>
-            <span id="ping-status" style="font-size: 11px; font-weight: 500; color: var(--ink-mute);">IDLE</span>
-          </div>
-          <div id="ping-details" class="detail-value monospace" style="white-space: pre-wrap; margin-top: 6px; font-size: 11px; padding: var(--spacing-sm); display: none; line-height: 1.4; background-color: var(--brand-dark-900); border-radius: var(--rounded-xs); border: 1px solid rgba(227, 232, 238, 0.15);">
-            <!-- Response details -->
-          </div>
-        </div>
-
-        <!-- Action Piles -->
-        <div class="actions-section">
-          <a href="#" target="_blank" class="btn btn-primary" id="btn-registry">View Registry</a>
+        <!-- Actions -->
+        <div class="actions-bar" id="actions-bar" style="display: none;">
+          <a href="#" target="_blank" rel="noopener" class="btn btn-primary" id="btn-registry">View Registry</a>
           <button class="btn btn-secondary" id="btn-ping">Test Handshake</button>
-          <a href="#" target="_blank" class="btn btn-secondary" id="btn-schema" style="display: none;">View Schema</a>
+          <a href="#" target="_blank" rel="noopener" class="btn btn-secondary" id="btn-schema" style="display: none;">creduent.json</a>
         </div>
       </div>
     </main>
-    <!-- Branding Footer -->
+
+    <!-- Footer -->
     <footer class="footer">
-      <a href="https://idevsec.com" target="_blank" class="footer-link">Verified by IDevSec Registry</a>
+      <a href="https://creduent.idevsec.com" target="_blank" rel="noopener" class="footer-link">IdentaBar v2.0.0 · Zero Telemetry · IDevSec</a>
     </footer>
   </div>
+
   <script src="../lib/browser-compat.js"></script>
   <script src="popup.js"></script>
 </body>

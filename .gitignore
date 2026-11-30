@@ -2,8 +2,9 @@
 # IdentaBar - Monorepo client suite by IDevSec
 # -----------------------------------------------
 
-# Internal brand design specification - keep private
+# Internal brand design specification & private roadmap - keep private
 DESIGN.md
+ROADMAP_PVT.md
 
 # Icon generation scripts - local dev utility only
 scripts/
@@ -75,4 +76,4 @@ vscode-extension/src/shared/
 browser-extension/shared/
 
 # Agent instructions
-agent.md
+AGENTS.md
