@@ -314,7 +314,10 @@ function toggleTrapHighlights(enabled) {
     const flagged = document.querySelectorAll("[data-identabar-trap]");
     flagged.forEach((el) => {
         if (enabled) {
-            el.dataset.identabarOrigStyle = el.getAttribute("style") || "";
+            // Save the page's original style only once, so repeated enables (Locate, demo trap) don't overwrite it.
+            if (el.dataset.identabarOrigStyle === undefined) {
+                el.dataset.identabarOrigStyle = el.getAttribute("style") || "";
+            }
             el.style.setProperty("display", "block", "important");
             el.style.setProperty("visibility", "visible", "important");
             el.style.setProperty("opacity", "1", "important");
@@ -333,6 +336,7 @@ function toggleTrapHighlights(enabled) {
             } else {
                 el.removeAttribute("style");
             }
+            delete el.dataset.identabarOrigStyle;
         }
     });
 }

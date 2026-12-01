@@ -21,7 +21,7 @@ if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) {
         if (res && res.identabarRegistryRootKey) {
             cachedRegistryRootKey = res.identabarRegistryRootKey;
             if (typeof CreduentVerification !== "undefined" && CreduentVerification.setRegistryPublicKey) {
-                CreduentVerification.setRegistryPublicKey(cachedRegistryRootKey);
+                CreduentVerification.setRegistryPublicKey(cachedRegistryRootKey, "https://creduent.idevsec.com");
             }
         }
         if (res && res.identabarOfflineAttestations && typeof res.identabarOfflineAttestations === "object") {
@@ -335,7 +335,7 @@ async function fetchRegistryAttestation(agentId, domain) {
         );
 
         // Persist root public key & valid attestations for Offline Verification Mode
-        const liveKey = CreduentVerification.getRegistryPublicKey && CreduentVerification.getRegistryPublicKey();
+        const liveKey = CreduentVerification.getRegistryPublicKey && CreduentVerification.getRegistryPublicKey("https://creduent.idevsec.com");
         if (liveKey && liveKey !== cachedRegistryRootKey) {
             cachedRegistryRootKey = liveKey;
             if (chrome.storage && chrome.storage.local) {

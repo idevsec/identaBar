@@ -196,7 +196,7 @@ test("Offline verification: valid cached key, expired attestation, and missing k
 });
 
 test("Privacy: zero external fetch in content.js/xrayDiagnostics.ts & AMO data_collection none", () => {
-    const contentJs = fs.readFileSync(path.resolve("browser-extension/content/content.js"), "utf8");
+    const contentJs = fs.readFileSync(path.resolve("browser-extension/content/content.js"), "utf8").replace(/\r\n/g, "\n");
     const xrayTs = fs.readFileSync(path.resolve("vscode-extension/src/xrayDiagnostics.ts"), "utf8");
     const manifest = JSON.parse(fs.readFileSync(path.resolve("browser-extension/manifest.json"), "utf8"));
 
@@ -367,7 +367,7 @@ test("Lifecycle validation: multi-agent layout, key backup restoration, rotation
 
 
 test("Copy/paste strip keeps legitimate joiners and marks, removes hidden payloads", () => {
-    const contentJs = fs.readFileSync(path.resolve("browser-extension/content/content.js"), "utf8");
+    const contentJs = fs.readFileSync(path.resolve("browser-extension/content/content.js"), "utf8").replace(/\r\n/g, "\n");
     const fnSrc = contentJs.match(/function stripInvisible[\s\S]*?\n}\n/)[0];
     const stripInvisible = new Function(`${fnSrc}return stripInvisible;`)();
 
@@ -386,4 +386,76 @@ test("Copy/paste strip keeps legitimate joiners and marks, removes hidden payloa
     assert.equal(stripInvisible("x\u200By"), "xy");
     assert.equal(stripInvisible("x\u200D\u200D\u200Dy"), "xy");
     assert.equal(stripInvisible("x\u200B\u200D\u200Dy"), "xy");
+});
+
+test("Registry public key cache is per registry URL (switching registries does not reuse the old key)", async () => {
+    function startRegistry(pair) {
+        const pubPem = pair.publicKey.export({ type: "spki", format: "pem" }).toString();
+        const server = http.createServer((req, res) => {
+            if (req.url === "/public-key") {
+                res.writeHead(200, { "Content-Type": "application/json" });
+                res.end(JSON.stringify({ publicKeyPem: pubPem }));
+                return;
+            }
+            const doc = {
+                agent_id: "creduent://test.local/agents/bot",
+                level: "verified",
+                expires_at: new Date(Date.now() + 86400_000).toISOString(),
+            };
+            doc.signature = crypto.sign(null, Buffer.from(verification.canonicalize(doc)), pair.privateKey).toString("base64");
+            res.writeHead(200, { "Content-Type": "application/json" });
+            res.end(JSON.stringify(doc));
+        });
+        return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
+    }
+
+    const pairA = crypto.generateKeyPairSync("ed25519");
+    const pairB = crypto.generateKeyPairSync("ed25519");
+    const serverA = await startRegistry(pairA);
+    const serverB = await startRegistry(pairB);
+    const urlA = `http://127.0.0.1:${serverA.address().port}`;
+    const urlB = `http://127.0.0.1:${serverB.address().port}`;
+
+    try {
+        const resA = await verification.fetchAndVerifyRegistryAttestation("creduent://test.local/agents/bot", urlA);
+        assert.equal(resA.status, "verified");
+
+        const resB = await verification.fetchAndVerifyRegistryAttestation("creduent://test.local/agents/bot", urlB);
+        assert.equal(resB.status, "verified", resB.message);
+
+        assert.notEqual(verification.getRegistryPublicKey(urlA), verification.getRegistryPublicKey(urlB));
+    } finally {
+        serverA.close();
+        serverB.close();
+    }
+});
+
+test("Trap highlights: Hide restores original style after repeated Highlight/Locate", () => {
+    const contentJs = fs.readFileSync(path.resolve("browser-extension/content/content.js"), "utf8").replace(/\r\n/g, "\n");
+    const fnSrc = contentJs.match(/function toggleTrapHighlights[\s\S]*?\n}\n/)[0];
+
+    const attrs = { style: "display:none" };
+    const el = {
+        dataset: {},
+        getAttribute: (k) => (k in attrs ? attrs[k] : null),
+        setAttribute: (k, v) => {
+            attrs[k] = v;
+        },
+        removeAttribute: (k) => {
+            delete attrs[k];
+        },
+        style: {
+            setProperty: (p, v) => {
+                attrs.style = `${attrs.style || ""}${p}:${v} !important;`;
+            },
+        },
+    };
+    const document = { querySelectorAll: () => [el] };
+    const toggleTrapHighlights = new Function("document", `${fnSrc}return toggleTrapHighlights;`)(document);
+
+    toggleTrapHighlights(true); // Highlight
+    toggleTrapHighlights(true); // Locate re-enables highlights
+    toggleTrapHighlights(false); // Hide
+    assert.equal(el.getAttribute("style"), "display:none");
+    assert.equal(el.dataset.identabarOrigStyle, undefined);
 });

@@ -9,6 +9,7 @@ import * as verification from "./shared/verification";
 import { registerXrayDiagnostics } from "./xrayDiagnostics";
 import {
     findWorkspaceManifests,
+    findWorkspacePrivateKeys,
     resolveLifecycleStage,
     storePrivateKeySecurely,
     claimExistingAgent,
@@ -817,13 +818,21 @@ async function signFile(fileUri: vscode.Uri) {
         return;
     }
 
-    const folders = vscode.workspace.workspaceFolders;
-    const privateKeyPath = findPrivateKey(folders);
+    const folders = vscode.workspace.workspaceFolders || [];
+    const privateKeys = folders.flatMap((f) => findWorkspacePrivateKeys(f.uri.fsPath));
 
-    if (!privateKeyPath) {
+    if (privateKeys.length === 0) {
         vscode.window.showErrorMessage(
             'No private key found (.creduent/private.pem) in this workspace. Run "IdentaBar: Initialize Agent Identity" first.'
         );
+        return;
+    }
+
+    const privateKeyPath =
+        privateKeys.length === 1
+            ? privateKeys[0]
+            : await vscode.window.showQuickPick(privateKeys, { placeHolder: "Select the agent private key to sign with" });
+    if (!privateKeyPath) {
         return;
     }
 
@@ -842,25 +851,6 @@ async function signFile(fileUri: vscode.Uri) {
     } catch (err: any) {
         vscode.window.showErrorMessage(`Failed to sign file: ${err.message}`);
     }
-}
-
-/**
- * Searches the workspace for private.pem keys.
- */
-function findPrivateKey(folders: readonly vscode.WorkspaceFolder[] | undefined): string | null {
-    if (!folders) {
-        return null;
-    }
-    for (const folder of folders) {
-        const rootPath = folder.uri.fsPath;
-        const pathsToCheck = [path.join(rootPath, ".creduent", "private.pem"), path.join(rootPath, "private.pem")];
-        for (const p of pathsToCheck) {
-            if (fs.existsSync(p)) {
-                return p;
-            }
-        }
-    }
-    return null;
 }
 
 function detectAIAgents(folders: readonly vscode.WorkspaceFolder[]): string[] {
