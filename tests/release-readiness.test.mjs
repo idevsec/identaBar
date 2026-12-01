@@ -196,7 +196,7 @@ test("Offline verification: valid cached key, expired attestation, and missing k
 });
 
 test("Privacy: zero external fetch in content.js/xrayDiagnostics.ts & AMO data_collection none", () => {
-    const contentJs = fs.readFileSync(path.resolve("browser-extension/content/content.js"), "utf8");
+    const contentJs = fs.readFileSync(path.resolve("browser-extension/content/content.js"), "utf8").replace(/\r\n/g, "\n");
     const xrayTs = fs.readFileSync(path.resolve("vscode-extension/src/xrayDiagnostics.ts"), "utf8");
     const manifest = JSON.parse(fs.readFileSync(path.resolve("browser-extension/manifest.json"), "utf8"));
 
@@ -406,4 +406,34 @@ test("Registry public key cache is per registry URL (switching registries does n
         serverA.close();
         serverB.close();
     }
+});
+
+test("Trap highlights: Hide restores original style after repeated Highlight/Locate", () => {
+    const contentJs = fs.readFileSync(path.resolve("browser-extension/content/content.js"), "utf8").replace(/\r\n/g, "\n");
+    const fnSrc = contentJs.match(/function toggleTrapHighlights[\s\S]*?\n}\n/)[0];
+
+    const attrs = { style: "display:none" };
+    const el = {
+        dataset: {},
+        getAttribute: (k) => (k in attrs ? attrs[k] : null),
+        setAttribute: (k, v) => {
+            attrs[k] = v;
+        },
+        removeAttribute: (k) => {
+            delete attrs[k];
+        },
+        style: {
+            setProperty: (p, v) => {
+                attrs.style = `${attrs.style || ""}${p}:${v} !important;`;
+            },
+        },
+    };
+    const document = { querySelectorAll: () => [el] };
+    const toggleTrapHighlights = new Function("document", `${fnSrc}return toggleTrapHighlights;`)(document);
+
+    toggleTrapHighlights(true); // Highlight
+    toggleTrapHighlights(true); // Locate re-enables highlights
+    toggleTrapHighlights(false); // Hide
+    assert.equal(el.getAttribute("style"), "display:none");
+    assert.equal(el.dataset.identabarOrigStyle, undefined);
 });
